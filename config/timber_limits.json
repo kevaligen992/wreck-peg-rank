@@ -1,0 +1,19 @@
+{
+  "desalt_window_default_start_h": 24.0,
+  "desalt_window_default_end_h": 720.0,
+  "missing_sentinels": [-999.0, -9999.0, -1.0],
+  "moisture_min_pct": 40.0,
+  "moisture_max_pct": 750.0,
+  "basic_density_min_g_cm3": 0.06,
+  "basic_density_max_g_cm3": 1.15,
+  "bath_temp_min_c": 15.0,
+  "bath_temp_max_c": 75.0,
+  "bath_conc_min_pct": 2.0,
+  "bath_conc_max_pct": 70.0,
+  "chloride_max_ppm": 1200.0,
+  "keel_thickness_threshold_mm": 180.0,
+  "outlier_z_threshold": 4.2,
+  "damped_outlier_weight": 0.05,
+  "keel_long_tail_floor_weight": 0.85,
+  "fixed_point_scale": 1000000000000000
+}

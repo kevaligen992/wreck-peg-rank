@@ -1,0 +1,16 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "18557:8080"
+    environment:
+      PYTHONPATH: /app/src
+      WRECK_PEG_DB: /app/data/hull_archive.sqlite3
+    volumes:
+      - hull_archive_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  hull_archive_data:

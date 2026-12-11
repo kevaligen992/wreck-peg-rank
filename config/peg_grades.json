@@ -1,0 +1,85 @@
+{
+  "default_rule_epoch": "peg-v2.1",
+  "feature_order": [
+    "max_moisture_pct",
+    "basic_density_g_cm3",
+    "peg_molecular_weight",
+    "bath_temp_c",
+    "bath_conc_pct",
+    "soak_duration_h",
+    "chloride_ppm"
+  ],
+  "grades": {
+    "PEG-400": {
+      "molecular_weight": 400.0,
+      "min_temp_c": 20.0,
+      "max_temp_c": 50.0,
+      "target_conc_pct": 25.0,
+      "penetration_affinity": 0.92
+    },
+    "PEG-1500": {
+      "molecular_weight": 1500.0,
+      "min_temp_c": 28.0,
+      "max_temp_c": 58.0,
+      "target_conc_pct": 35.0,
+      "penetration_affinity": 0.78
+    },
+    "PEG-4000": {
+      "molecular_weight": 4000.0,
+      "min_temp_c": 42.0,
+      "max_temp_c": 65.0,
+      "target_conc_pct": 45.0,
+      "penetration_affinity": 0.61
+    }
+  },
+  "epoch_profiles": {
+    "peg-v2.1": {
+      "means": {
+        "max_moisture_pct": 280.0,
+        "basic_density_g_cm3": 0.34,
+        "peg_molecular_weight": 1600.0,
+        "bath_temp_c": 42.0,
+        "bath_conc_pct": 32.0,
+        "soak_duration_h": 180.0,
+        "chloride_ppm": 95.0
+      },
+      "scales": {
+        "max_moisture_pct": 110.0,
+        "basic_density_g_cm3": 0.14,
+        "peg_molecular_weight": 1200.0,
+        "bath_temp_c": 10.0,
+        "bath_conc_pct": 12.0,
+        "soak_duration_h": 72.0,
+        "chloride_ppm": 45.0
+      },
+      "initial_weights": [0.35, -0.28, 0.22, 0.18, 0.31, 0.16, -0.24],
+      "learning_rate": 0.08,
+      "l2_penalty": 0.015,
+      "max_grad_norm": 1.5
+    },
+    "peg-v2.2": {
+      "means": {
+        "max_moisture_pct": 300.0,
+        "basic_density_g_cm3": 0.31,
+        "peg_molecular_weight": 1800.0,
+        "bath_temp_c": 45.0,
+        "bath_conc_pct": 36.0,
+        "soak_duration_h": 216.0,
+        "chloride_ppm": 80.0
+      },
+      "scales": {
+        "max_moisture_pct": 120.0,
+        "basic_density_g_cm3": 0.12,
+        "peg_molecular_weight": 1350.0,
+        "bath_temp_c": 9.0,
+        "bath_conc_pct": 11.0,
+        "soak_duration_h": 80.0,
+        "chloride_ppm": 40.0
+      },
+      "initial_weights": [0.40, -0.32, 0.26, 0.15, 0.34, 0.19, -0.27],
+      "learning_rate": 0.06,
+      "l2_penalty": 0.02,
+      "max_grad_norm": 1.25
+    }
+  }
+}

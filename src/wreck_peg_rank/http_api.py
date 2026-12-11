@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import urlparse
 
-from wreck_peg_rank.hull_archive.contracts import BatchConflictError, OptimisticLockError
+from wreck_peg_rank.hull_archive.contracts import BatchConflictError, OptimisticLockError, ShardRetractedError
 from wreck_peg_rank.soak_ranker.contracts import RuleEpochMismatchError
 
 from .pipeline import WreckPegPipeline
@@ -113,6 +113,7 @@ class WreckPegRequestHandler(BaseHTTPRequestHandler):
                     shard_id=body.get("shard_id"),
                     batch_size=int(body.get("batch_size", 8)),
                     verify_equivalence=bool(body.get("verify_equivalence", False)),
+                    on_retracted=str(body.get("on_retracted", "error")),
                 )
                 self._send_json(HTTPStatus.OK, result)
                 return
@@ -142,6 +143,8 @@ class WreckPegRequestHandler(BaseHTTPRequestHandler):
                 return
 
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: POST {path}"})
+        except ShardRetractedError as exc:
+            self._send_json(HTTPStatus.CONFLICT, exc.to_dict())
         except (BatchConflictError, OptimisticLockError) as exc:
             self._send_json(HTTPStatus.CONFLICT, {"error": str(exc)})
         except KeyError as exc:

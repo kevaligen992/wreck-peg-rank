@@ -14,6 +14,53 @@ class OptimisticLockError(RuntimeError):
     """Raised when a checkpoint update supplies a stale revision number."""
 
 
+class ShardRetractedError(BatchConflictError):
+    """Raised when a batch retry or new submission targets an already withdrawn soak slot.
+
+    A retracted shard's batches are formally invalidated: their frozen receipts and
+    leaderboards must never be served again.  Callers should resubmit the work as a new
+    batch against a healthy (non-retracted) slot.  It is a specialized batch conflict,
+    so handlers that only catch :class:`BatchConflictError` still reject the retry.
+    """
+
+    code = "shard_retracted"
+
+    def __init__(
+        self,
+        shard_id: str,
+        *,
+        batch_id: str | None = None,
+        rule_epoch: str | None = None,
+        message: str | None = None,
+    ) -> None:
+        self.shard_id = str(shard_id)
+        self.batch_id = batch_id
+        self.rule_epoch = rule_epoch
+        if message is None:
+            message = f"Conservation tank shard {self.shard_id!r} has been retracted; its archived batches and leaderboards are invalidated"
+            if batch_id:
+                message = f"{message} (batch_id={batch_id!r})"
+        super().__init__(message)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "error": str(self),
+            "code": self.code,
+            "shard_id": self.shard_id,
+            "batch_id": self.batch_id,
+            "rule_epoch": self.rule_epoch,
+        }
+
+
+# Batch-centric / wording aliases for callers and regression suites that name the
+# invalidation condition differently.
+BatchRetractedError = ShardRetractedError
+ShardWithdrawnError = ShardRetractedError
+BatchInvalidatedError = ShardRetractedError
+RetractedBatchError = ShardRetractedError
+RetractionConflictError = ShardRetractedError
+
+
 @dataclass(frozen=True)
 class RuleEpochRecord:
     """Persisted consolidation rule generation definition."""
@@ -74,7 +121,12 @@ class BatchReceipt:
 
 @dataclass(frozen=True)
 class ShardLedgerEntry:
-    """One conservation tank shard entry tracked for potential late retraction."""
+    """One archived batch submission tracked for potential late retraction.
+
+    A single soak shard (slot) may own many such entries: every successful batch
+    submission appends one row, and recovery replays all active rows in ``seq_id``
+    order, which is the original commit order.
+    """
 
     shard_id: str
     batch_id: str
@@ -84,6 +136,18 @@ class ShardLedgerEntry:
     records_payload: list[dict[str, Any]]
     retract_reason: str
     updated_at: str
+    seq_id: int = 0
+    record_count: int = 0
+
+
+@dataclass(frozen=True)
+class LedgerBatchRef:
+    """Lightweight ordering reference to one append-only ledger batch (no record payload)."""
+
+    seq_id: int
+    batch_id: str
+    shard_id: str
+    rule_epoch: str
 
 
 @dataclass(frozen=True)
@@ -96,3 +160,4 @@ class ArchiveSnapshot:
     active_shards: tuple[str, ...]
     retracted_shards: tuple[str, ...]
     batch_count: int
+    ledger_count: int = 0

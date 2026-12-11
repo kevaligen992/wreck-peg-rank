@@ -35,9 +35,13 @@
 ## 2. SQLite WAL 持久化契约 (`hull_archive`)
 
 - 开启 `PRAGMA journal_mode=WAL`、`PRAGMA busy_timeout=5000` 与 `PRAGMA foreign_keys=ON`。
-- **批次幂等**：相同 `batch_id` 且载荷摘要相同直接返回既有回执，不重复步进权重；相同 `batch_id` 但摘要不同抛出冲突错误。
+- **批次幂等**：相同 `batch_id` 且载荷摘要相同直接返回既有回执，不重复步进权重；相同 `batch_id` 但摘要不同抛出冲突错误（HTTP 409）。
 - **乐观锁**：权重检查点以 `revision` 递增版本控制，陈旧修订号更新抛出乐观锁冲突异常。
-- **迟到槽位撤回**：按 `shard_id` 原子标记撤回并回滚至基线检查点，仅重放剩余有效槽位，输出权重与从未摄入该槽位时等价。
+- **同槽多批留档（只追加账本）**：`shard_ledger` 以 `batch_id` 为唯一键、`seq_id` 单调递增，同一浸泡槽 `shard_id` 的每次成功送评都追加一行完整 `records_json` 与 `pre_weights_json`，绝不以后批覆盖前批；`GET /wreck/archive` 的 `shards[].archived_batch_count` 与 `batch_ledger` 可逐批核对。旧版 `UNIQUE(shard_id)` 表结构在打开库时自动迁移为只追加账本并保留全部历史行与顺序。
+- **迟到槽位撤回**：按 `shard_id` 在同一事务内把该槽全部批次标记为 `retracted`，并取得按 `seq_id ASC` 排列的剩余有效批次日志与当前检查点修订号；恢复时从规则代次基线出发，对有效批次**按原始提交顺序逐批**执行与送评完全相同的接入/归一化/闸门/定点梯度/步进流程，单次流式解码每批载荷，输出权重与从未摄入该槽（且保留同槽其余批次先后顺序）时逐批重算严格等价。撤回写入遇到跨实例乐观锁竞争时重新快照并重放，不丢失并发提交的有效批次。
+- **并发线性化**：`WreckPegPipeline` 以可重入操作锁串行化“批次提交”与“撤回恢复”两个临界区；撤回期间其他槽的送评请求仍可正常完成（在锁上排队），撤回生效后最终检查点必须等于最终有效批次按原顺序重算的结果。
+- **失效榜单拒绝重试**：撤回生效后，以相同 `batch_id` 重试属于被撤回槽的批次时，`lookup_batch_receipt`/`process_batch` 抛出 `ShardRetractedError`（`BatchConflictError` 子类，HTTP 409，错误码 `shard_retracted`），不得返回冻结的旧 `response_json` 榜单；向已撤回槽提交新批次同样被拒绝，其他槽不受影响。需要当前视角榜单时可显式传 `on_retracted="recompute"`（HTTP 请求体同名字段），系统按恢复后的检查点对存档记录重新排名，但不重复步进、不重新留档。
+- **恢复成本上限**：多槽恢复（时间与 `tracemalloc` 峰值内存）不得超过等价有序回放基线的 1.2 倍；恢复路径复用单遍有序重放并逐批流式释放载荷。
 
 ## 3. HTTP JSON API 契约
 

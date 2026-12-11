@@ -5,7 +5,7 @@ from __future__ import annotations
 import random
 import time
 import tracemalloc
-from typing import Sequence
+from typing import Any, Sequence
 
 from wreck_peg_rank.bath_combiner.service import reduce_contributions
 from wreck_peg_rank.decay_gate.service import apply_decay_gate, default_decay_gate_policy
@@ -212,3 +212,81 @@ def run_linear_benchmark(specimen_count: int = 600, batch_size: int = 24, rule_e
     time_factor = points[-1].elapsed_ms / max(points[0].elapsed_ms, 0.05)
     scaling_ratio = time_factor / max(size_factor, 1.0)
     return BenchmarkReport(tuple(points), scaling_ratio, scaling_ratio <= 2.5)
+
+
+def run_multi_slot_recovery_benchmark(
+    slot_count: int = 12,
+    batches_per_slot: int = 3,
+    records_per_batch: int = 24,
+    rule_epoch: str = "peg-v2.1",
+    batch_size: int = 8,
+    cap_ratio: float = 1.2,
+    seed: int = 7311,
+) -> dict[str, Any]:
+    """Compare multi-slot retraction recovery against the existing ordered replay.
+
+    Builds a deterministic multi-slot/multi-batch archive through the real pipeline,
+    measures the streaming ledger-ordered recovery (``retract_shard`` on one slot),
+    and compares both elapsed time and ``tracemalloc`` peak memory against a clean
+    pipeline that re-ingests every surviving batch in original order via
+    ``process_batch`` (the established ordered-replay oracle).  The acceptance contract
+    requires both ratios to stay at or below ``cap_ratio`` (default 1.2).
+    """
+    from wreck_peg_rank.pipeline import WreckPegPipeline
+
+    total_records = slot_count * batches_per_slot * records_per_batch
+    specs = generate_synthetic_specimens(count=total_records, rule_epoch=rule_epoch, seed=seed)
+    batches: list[tuple[str, str, list[TimberPlanRecord]]] = []
+    cursor = 0
+    for slot_idx in range(slot_count):
+        shard_id = f"RECOVERY-S{slot_idx:02d}"
+        for batch_idx in range(batches_per_slot):
+            chunk = list(specs[cursor:cursor + records_per_batch])
+            cursor += records_per_batch
+            batches.append((f"recovery-{slot_idx:02d}-{batch_idx}", shard_id, chunk))
+
+    target_shard = "RECOVERY-S00"
+    live = WreckPegPipeline(db_path=":memory:")
+    try:
+        for batch_id, shard_id, records in batches:
+            live.process_batch(batch_id, records, rule_epoch=rule_epoch, shard_id=shard_id, batch_size=batch_size)
+
+        tracemalloc.start()
+        t_start = time.perf_counter()
+        recovery_report = live.retract_shard(target_shard, reason="recovery_cost_benchmark")
+        recovery_ms = (time.perf_counter() - t_start) * 1000.0
+        _current, recovery_peak = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+    finally:
+        live.close()
+
+    valid_batches = [(bid, sid, recs) for bid, sid, recs in batches if sid != target_shard]
+    reference = WreckPegPipeline(db_path=":memory:")
+    try:
+        tracemalloc.start()
+        t_start = time.perf_counter()
+        for batch_id, shard_id, records in valid_batches:
+            reference.process_batch(batch_id, records, rule_epoch=rule_epoch, shard_id=shard_id, batch_size=batch_size)
+        replay_ms = (time.perf_counter() - t_start) * 1000.0
+        _current, replay_peak = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+    finally:
+        reference.close()
+
+    time_ratio = recovery_ms / max(replay_ms, 1e-6)
+    memory_ratio = recovery_peak / max(replay_peak, 1)
+    return {
+        "slot_count": slot_count,
+        "batches_per_slot": batches_per_slot,
+        "records_per_batch": records_per_batch,
+        "total_batches": len(batches),
+        "replayed_batches": recovery_report["archived_batch_count"],
+        "recovery_elapsed_ms": round(recovery_ms, 3),
+        "ordered_replay_elapsed_ms": round(replay_ms, 3),
+        "recovery_peak_kb": round(recovery_peak / 1024.0, 2),
+        "ordered_replay_peak_kb": round(replay_peak / 1024.0, 2),
+        "time_ratio": round(time_ratio, 4),
+        "memory_ratio": round(memory_ratio, 4),
+        "cap_ratio": cap_ratio,
+        "within_cap": time_ratio <= cap_ratio and memory_ratio <= cap_ratio,
+    }

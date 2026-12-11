@@ -7,7 +7,11 @@ import json
 import os
 from typing import Sequence
 
-from wreck_peg_rank.conserve_audit.service import generate_synthetic_specimens, run_linear_benchmark
+from wreck_peg_rank.conserve_audit.service import (
+    generate_synthetic_specimens,
+    run_linear_benchmark,
+    run_multi_slot_recovery_benchmark,
+)
 from wreck_peg_rank.timber_intake.contracts import TimberPlanRecord
 
 from .http_api import create_http_server
@@ -81,6 +85,13 @@ def build_parser() -> argparse.ArgumentParser:
     bench_p.add_argument("--specimens", type=int, default=600, help="Number of timber records")
     bench_p.add_argument("--batch-size", type=int, default=24, help="Micro-batch partition size")
     bench_p.add_argument("--epoch", default="peg-v2.1", help="Rule epoch identifier")
+    recovery_p = sub.add_parser(
+        "recovery-bench", help="Benchmark multi-slot retraction recovery vs ordered replay (1.2x cap)",
+    )
+    recovery_p.add_argument("--slots", type=int, default=12, help="Number of soak slots")
+    recovery_p.add_argument("--batches-per-slot", type=int, default=3, help="Batches archived per slot")
+    recovery_p.add_argument("--records-per-batch", type=int, default=24, help="Records per batch")
+    recovery_p.add_argument("--batch-size", type=int, default=8, help="Micro-batch partition size")
     sub.add_parser("fault-replay", help="Replay contaminated tank shard retraction and rollback")
     serve_p = sub.add_parser("serve", help="Start pure-stdlib HTTP JSON API server")
     serve_p.add_argument("--host", default="127.0.0.1", help="Bind host address")
@@ -98,6 +109,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         report = run_linear_benchmark(args.specimens, args.batch_size, args.epoch)
         print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
         return 0
+    if args.command == "recovery-bench":
+        report = run_multi_slot_recovery_benchmark(
+            slot_count=args.slots,
+            batches_per_slot=args.batches_per_slot,
+            records_per_batch=args.records_per_batch,
+            batch_size=args.batch_size,
+        )
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0 if report["within_cap"] else 2
     if args.command == "fault-replay":
         print(json.dumps(run_fault_replay(), ensure_ascii=False, indent=2))
         return 0

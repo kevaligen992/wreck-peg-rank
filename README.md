@@ -41,7 +41,7 @@ PYTHONPATH=src python3 -m wreck_peg_rank serve --host 127.0.0.1 --port 18557 --d
 - `decay_gate`：严重腐朽坍塌或传感器漂移样件降权隔离、物理安全界限裁决及超厚古船龙骨硬木长尾样件保护。
 - `bath_combiner`：多文保槽分片规范排序、`10^15` 定点整数累加与锚点平移二阶矩归约，确保单条/微批/合批/乱序/分片五态等价。
 - `soak_ranker`：规则代次锁定的加固方案精排打分、正则化排序梯度微批累积、换代自动清零隔离与范数限幅步进。
-- `hull_archive`：SQLite WAL 持久化文保档案，支持规则代次管理、批次幂等去重、权重检查点乐观锁与迟到槽位撤回回滚。
+- `hull_archive`：SQLite WAL 持久化文保档案，支持规则代次管理、批次幂等去重、权重检查点乐观锁、同槽多批只追加留档，以及迟到槽位原子撤回、按有效批次原序重算恢复与失效批次重试拒绝。
 - `conserve_audit`：批前/批后排序一致性与评分残差对账、五态等价对拍验证器及 O(N) 吞吐/P95/内存基准。
 
 详细设计与数据契约请参阅 [docs/DESIGN.md](docs/DESIGN.md) 与 [docs/SPEC.md](docs/SPEC.md)。
